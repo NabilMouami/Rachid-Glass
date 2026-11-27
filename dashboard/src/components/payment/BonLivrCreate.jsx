@@ -20,6 +20,11 @@ import { useNavigate } from "react-router-dom";
 
 const MySwal = withReactContent(Swal);
 
+const toFloat = (value) => {
+  const n = parseFloat(String(value ?? "").replace(",", "."));
+  return Number.isFinite(n) ? n : 0;
+};
+
 const previtems = [
   {
     id: 1,
@@ -74,10 +79,10 @@ const getRoundedValue = (item, field) => {
 
 // Calculate total for an item
 const calculateItemTotal = (item) => {
-  const v1 = parseFloat(item.v1) || 0;
-  const v2 = parseFloat(item.v2) || 0;
-  const qty = parseFloat(item.qty) || 0;
-  const price = parseFloat(item.price_unit) || 0;
+  const v1 = toFloat(item.v1);
+  const v2 = toFloat(item.v2);
+  const qty = toFloat(item.qty);
+  const price = toFloat(item.price_unit);
 
   // If both v1 and v2 are 1, calculate as simple: qty * price
   if (v1 === 1 && v2 === 1) {
@@ -408,11 +413,7 @@ const BonLivrCreate = () => {
   };
 
   // Helper to parse French decimal format (comma to period)
-  const parseFrenchNumber = (value) => {
-    if (!value) return 0;
-    const processed = String(value).replace(",", ".");
-    return parseFloat(processed) || 0;
-  };
+  const parseFrenchNumber = (value) => toFloat(value);
 
   const handleInputChange = (id, field, value) => {
     const updatedItems = items.map((item) => {
@@ -660,7 +661,7 @@ const BonLivrCreate = () => {
         // but the backend will receive totalPrice already calculated with rounded values
         items: items.map((item) => ({
           productId: item.productId || null, // This will be mapped to produit_id in backend
-          quantity: parseFloat(item.qty), // This will be mapped to quantite in backend
+          quantity: toFloat(item.qty), // float — mapped to quantite in backend
           v1: parseFloat(item.v1), // Original value entered by user (not rounded)
           v2: parseFloat(item.v2), // Original value entered by user (not rounded)
           unitPrice: parseFloat(item.price_unit), // This will be mapped to prix_unitaire
@@ -1287,8 +1288,8 @@ const BonLivrCreate = () => {
                               placeholder="Qty"
                               className="form-control"
                               style={{ minWidth: "60px", width: "80px" }}
-                              step="1"
-                              min="1"
+                              step="any"
+                              min="0.01"
                               value={item.qty}
                               onChange={(e) =>
                                 handleInputChange(

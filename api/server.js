@@ -131,6 +131,22 @@ app.use((req, res) => {
     await db.sequelize.sync();
     console.log("Database models synchronized");
 
+    // Existing DBs may still have INT/DECIMAL qty columns; sync() does not alter them
+    try {
+      await db.sequelize.query(
+        "ALTER TABLE bon_livraison_produits MODIFY COLUMN quantite FLOAT NOT NULL DEFAULT 1",
+      );
+      await db.sequelize.query(
+        "ALTER TABLE bon_livraison_produits MODIFY COLUMN delivered_quantity FLOAT DEFAULT 0",
+      );
+      console.log("bon_livraison_produits quantity columns set to FLOAT");
+    } catch (alterErr) {
+      console.warn(
+        "Could not alter bon_livraison_produits quantity columns:",
+        alterErr.message,
+      );
+    }
+
     // 🔥 SEED ADMIN USER HERE
     await seedAdmin();
 

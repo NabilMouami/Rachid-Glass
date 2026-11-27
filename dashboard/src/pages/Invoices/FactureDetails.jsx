@@ -659,6 +659,11 @@ const FactureDetailsPage = () => {
 
   const buildPrintHTML = ({ autoPrint = false } = {}) => {
     const creationDateFormatted = formatDateWithTime(formData.issueDate);
+    const paymentTypeLabel =
+      paymentTypeOptions.find((opt) => opt.value === formData.paymentType)
+        ?.label ||
+      formData.paymentType ||
+      "—";
 
     return `
 <!DOCTYPE html>
@@ -692,10 +697,15 @@ const FactureDetailsPage = () => {
 
 
     .info {
-    margin-top: 120px;
+      margin-top: 120px;
       display: flex;
       justify-content: space-between;
+      align-items: center;
       margin-bottom: 20px;
+      border: 1.5px solid #000;
+      padding: 12px 16px;
+      border-radius: 4px;
+      background: #fafafa;
     }
 
     .client-name {
@@ -798,14 +808,13 @@ const FactureDetailsPage = () => {
 
   <div class="info">
     <div>
-      <strong>Client :</strong><br/>
-      <span class="client-name">${formData.customerName}</span><br/>
       ${formData.ice ? `<div class="client-detail"><span class="client-detail-label">ICE :</span> <span class="client-detail-value">${formData.ice}</span></div>` : ""}
       ${formData.ste ? `<div class="client-detail"><span class="client-detail-label">STE :</span> <span class="client-detail-value">${formData.ste}</span></div>` : ""}
     </div>
-     <div style="text-align:right;">
-      <strong>N° Facture :</strong> ${facture.invoiceNumber}<br/>
-      <strong>Date création :</strong> ${creationDateFormatted}
+     <div style="text-align:right; line-height: 1.6;">
+      <strong>Facture N° :</strong> ${facture.invoiceNumber}<br/>
+      <strong>Date De Facture :</strong> ${creationDateFormatted}<br/>
+      <strong>Mode de Règlement :</strong> ${paymentTypeLabel}
     </div>
   </div>
 
@@ -816,7 +825,7 @@ const FactureDetailsPage = () => {
         <th>Désignation</th>
         <th>Qté</th>
         <th>Prix U</th>
-        <th>Total HT</th>
+        <th>Montant</th>
       </tr>
     </thead>
     <tbody>

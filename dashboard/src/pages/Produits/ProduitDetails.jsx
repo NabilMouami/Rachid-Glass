@@ -214,6 +214,7 @@ function ProduitDetails() {
   const getStatusColor = (status) => {
     const colors = {
       brouillon: "bg-danger text-white",
+      envoyée: "bg-primary text-white",
       envoyé: "bg-primary text-white",
       payé: "bg-success text-white",
       payée: "bg-success text-white",
@@ -228,6 +229,7 @@ function ProduitDetails() {
   const getStatusText = (status) => {
     const texts = {
       brouillon: "Non Payé",
+      envoyée: "Envoyée",
       payé: "Payé",
       payée: "Payée",
       partiellement_payée: "Partiellement Payé",
@@ -309,7 +311,13 @@ function ProduitDetails() {
     [...salesByClient]
       .sort((a, b) => (b.metreLineaire || 0) - (a.metreLineaire || 0))
       .slice(0, 10);
-  const periodLabel = groupBy === "month" ? "Mois" : "Semaine";
+  const periodLabels = {
+    day: "Jour",
+    week: "Semaine",
+    month: "Mois",
+    year: "Année",
+  };
+  const periodLabel = periodLabels[groupBy] || "Semaine";
 
   const periodChartOptions = useMemo(
     () => ({
@@ -551,8 +559,10 @@ function ProduitDetails() {
                       onChange={(e) => handleGroupByChange(e.target.value)}
                       disabled={filterLoading}
                     >
+                      <option value="day">Jour</option>
                       <option value="week">Semaine</option>
                       <option value="month">Mois</option>
+                      <option value="year">Année</option>
                     </select>
                   </div>
                   <div className="d-flex align-items-center gap-2">
