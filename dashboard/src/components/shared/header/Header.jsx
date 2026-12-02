@@ -3,39 +3,103 @@ import {
   FiAlignLeft,
   FiArrowLeft,
   FiArrowRight,
-  FiChevronRight,
   FiMaximize,
   FiMinimize,
   FiMoon,
-  FiPlus,
   FiSun,
 } from "react-icons/fi";
-import LanguagesModal from "./LanguagesModal";
-import NotificationsModal from "./NotificationsModal";
+
 import ProfileModal from "./ProfileModal";
-import SearchModal from "./SearchModal";
-import TimesheetsModal from "./TimesheetsModal";
-import HeaderDropDownModal from "./HeaderDropDownModal";
-import MegaMenu from "./megaManu/MegaMenu";
 import { NavigationContext } from "../../../contentApi/navigationProvider";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation, useNavigationType } from "react-router-dom";
 
 const Header = () => {
   const { navigationOpen, setNavigationOpen } = useContext(NavigationContext);
+
   const [openMegaMenu, setOpenMegaMenu] = useState(false);
   const [navigationExpend, setNavigationExpend] = useState(false);
+  const [canGoBack, setCanGoBack] = useState(false);
+  const [canGoForward, setCanGoForward] = useState(false);
+
   const miniButtonRef = useRef(null);
   const expendButtonRef = useRef(null);
-  const navigate = useNavigate();
 
+  const navigate = useNavigate();
+  const location = useLocation();
+  const navigationType = useNavigationType();
+
+  // Keep a local list of dashboard navigation entries.
+  const historyRef = useRef([]);
+  const historyIndexRef = useRef(-1);
+
+  // Track navigation inside the authenticated dashboard.
+  useEffect(() => {
+    const currentPath = location.pathname + location.search + location.hash;
+
+    const history = historyRef.current;
+    const index = historyIndexRef.current;
+
+    if (navigationType === "POP") {
+      // Browser/Electron back or forward navigation.
+      const foundIndex = history.lastIndexOf(currentPath);
+
+      if (foundIndex !== -1) {
+        historyIndexRef.current = foundIndex;
+      } else {
+        history.push(currentPath);
+        historyIndexRef.current = history.length - 1;
+      }
+    } else if (navigationType === "REPLACE" && index >= 0) {
+      history[index] = currentPath;
+    } else {
+      // PUSH: discard forward entries and add the new route.
+      historyRef.current = history.slice(0, index + 1);
+      historyRef.current.push(currentPath);
+      historyIndexRef.current = historyRef.current.length - 1;
+    }
+
+    setCanGoBack(historyIndexRef.current > 0);
+    setCanGoForward(historyIndexRef.current < historyRef.current.length - 1);
+  }, [location.pathname, location.search, location.hash, navigationType]);
+
+  const handleGoBack = () => {
+    if (!canGoBack) return;
+
+    const previousIndex = historyIndexRef.current - 1;
+    const previousPath = historyRef.current[previousIndex];
+
+    if (previousPath) {
+      historyIndexRef.current = previousIndex;
+      navigate(previousPath);
+    }
+  };
+
+  const handleGoForward = () => {
+    if (!canGoForward) return;
+
+    const nextIndex = historyIndexRef.current + 1;
+    const nextPath = historyRef.current[nextIndex];
+
+    if (nextPath) {
+      historyIndexRef.current = nextIndex;
+      navigate(nextPath);
+    }
+  };
+
+  // Mega menu
   useEffect(() => {
     if (openMegaMenu) {
       document.documentElement.classList.add("nxl-lavel-mega-menu-open");
     } else {
       document.documentElement.classList.remove("nxl-lavel-mega-menu-open");
     }
+
+    return () => {
+      document.documentElement.classList.remove("nxl-lavel-mega-menu-open");
+    };
   }, [openMegaMenu]);
 
+  // Theme
   const handleThemeMode = (type) => {
     if (type === "dark") {
       document.documentElement.classList.add("app-skin-dark");
@@ -46,28 +110,37 @@ const Header = () => {
     }
   };
 
+  // Responsive sidebar
   useEffect(() => {
     const handleResize = () => {
-      const newWindowWidth = window.innerWidth;
-      if (newWindowWidth <= 1024) {
+      const width = window.innerWidth;
+
+      const navigationUp = document.querySelector(".navigation-up-1600");
+
+      const navigationDown = document.querySelector(".navigation-down-1600");
+
+      if (!navigationUp || !navigationDown) return;
+
+      if (width <= 1024) {
         document.documentElement.classList.remove("minimenu");
-        document.querySelector(".navigation-down-1600").style.display = "none";
-      } else if (newWindowWidth >= 1025 && newWindowWidth <= 1400) {
+        navigationDown.style.display = "none";
+        navigationUp.style.display = "block";
+      } else if (width <= 1400) {
         document.documentElement.classList.add("minimenu");
-        document.querySelector(".navigation-up-1600").style.display = "none";
-        document.querySelector(".navigation-down-1600").style.display = "block";
+        navigationUp.style.display = "none";
+        navigationDown.style.display = "block";
       } else {
         document.documentElement.classList.remove("minimenu");
-        document.querySelector(".navigation-up-1600").style.display = "block";
-        document.querySelector(".navigation-down-1600").style.display = "none";
+        navigationUp.style.display = "block";
+        navigationDown.style.display = "none";
       }
     };
 
     window.addEventListener("resize", handleResize);
-
     handleResize();
 
-    const savedSkinTheme = localStorage.getItem("skinTheme");
+    const savedSkinTheme = localStorage.getItem("skinTheme") || "light";
+
     handleThemeMode(savedSkinTheme);
 
     return () => {
@@ -75,9 +148,11 @@ const Header = () => {
     };
   }, []);
 
-  const handleNavigationExpendUp = (e, pram) => {
+  // Sidebar expand
+  const handleNavigationExpendUp = (e, param) => {
     e.preventDefault();
-    if (pram === "show") {
+
+    if (param === "show") {
       setNavigationExpend(true);
       document.documentElement.classList.add("minimenu");
     } else {
@@ -86,9 +161,10 @@ const Header = () => {
     }
   };
 
-  const handleNavigationExpendDown = (e, pram) => {
+  const handleNavigationExpendDown = (e, param) => {
     e.preventDefault();
-    if (pram === "show") {
+
+    if (param === "show") {
       setNavigationExpend(true);
       document.documentElement.classList.remove("minimenu");
     } else {
@@ -97,54 +173,47 @@ const Header = () => {
     }
   };
 
-  const fullScreenMaximize = () => {
+  // Fullscreen
+  const fullScreenMaximize = async () => {
     const elem = document.documentElement;
 
-    if (elem.requestFullscreen) {
-      elem.requestFullscreen();
-    } else if (elem.mozRequestFullScreen) {
-      elem.mozRequestFullScreen();
-    } else if (elem.webkitRequestFullscreen) {
-      elem.webkitRequestFullscreen();
-    } else if (elem.msRequestFullscreen) {
-      elem.msRequestFullscreen();
+    try {
+      if (elem.requestFullscreen) {
+        await elem.requestFullscreen();
+      }
+
+      document.documentElement.classList.add("fsh-infullscreen");
+      document.body.classList.add("full-screen-helper");
+    } catch (error) {
+      console.error("Unable to enter fullscreen:", error);
     }
-
-    document.documentElement.classList.add("fsh-infullscreen");
-    document.querySelector("body").classList.add("full-screen-helper");
   };
-  
-  const fullScreenMinimize = () => {
-    if (document.exitFullscreen) {
-      document.exitFullscreen();
-    } else if (document.mozCancelFullScreen) {
-      document.mozCancelFullScreen();
-    } else if (document.webkitExitFullscreen) {
-      document.webkitExitFullscreen();
-    } else if (document.msExitFullscreen) {
-      document.msExitFullscreen();
+
+  const fullScreenMinimize = async () => {
+    try {
+      if (document.exitFullscreen && document.fullscreenElement) {
+        await document.exitFullscreen();
+      }
+
+      document.documentElement.classList.remove("fsh-infullscreen");
+      document.body.classList.remove("full-screen-helper");
+    } catch (error) {
+      console.error("Unable to exit fullscreen:", error);
     }
-
-    document.documentElement.classList.remove("fsh-infullscreen");
-    document.querySelector("body").classList.remove("full-screen-helper");
   };
 
-  // ✅ Correct - uses React Router history, works in Electron too
-  const handleGoBack = (e) => {
-    e.preventDefault();
-    navigate(-1);
-  };
   return (
     <header className="nxl-header">
       <div className="header-wrapper">
-        {/* <!--! [Start] Header Left !--> */}
+        {/* Header Left */}
         <div className="header-left d-flex align-items-center gap-4">
-          {/* <!--! [Start] nxl-head-mobile-toggler !--> */}
+          {/* Mobile navigation */}
           <a
             href="#"
             className="nxl-head-mobile-toggler"
             onClick={(e) => {
-              e.preventDefault(), setNavigationOpen(true);
+              e.preventDefault();
+              setNavigationOpen(true);
             }}
             id="mobile-collapse"
           >
@@ -158,64 +227,98 @@ const Header = () => {
               </div>
             </div>
           </a>
-          {/* <!--! [End] nxl-head-mobile-toggler !--> */}
 
-          {/* 🔙 BACK ARROW - Added here */}
-          <a
-            href="#"
-            className="nxl-head-link"
-            onClick={handleGoBack}
-            title="Go Back"
-          >
-            <FiArrowLeft size={20} />
-          </a>
+          {/* Back / Forward navigation */}
+          <div className="d-flex align-items-center gap-2">
+            <button
+              type="button"
+              className="nxl-head-link"
+              onClick={handleGoBack}
+              disabled={!canGoBack}
+              title="Go Back"
+              style={{
+                opacity: canGoBack ? 1 : 0.4,
+                cursor: canGoBack ? "pointer" : "not-allowed",
+                border: "none",
+                background: "transparent",
+              }}
+            >
+              <FiArrowLeft size={20} />
+            </button>
 
-          {/* <!--! [Start] nxl-navigation-toggle !--> */}
+            <button
+              type="button"
+              className="nxl-head-link"
+              onClick={handleGoForward}
+              disabled={!canGoForward}
+              title="Go Forward"
+              style={{
+                opacity: canGoForward ? 1 : 0.4,
+                cursor: canGoForward ? "pointer" : "not-allowed",
+                border: "none",
+                background: "transparent",
+              }}
+            >
+              <FiArrowRight size={20} />
+            </button>
+          </div>
+
+          {/* Sidebar navigation */}
           <div className="nxl-navigation-toggle navigation-up-1600">
             <a
               href="#"
               onClick={(e) => handleNavigationExpendUp(e, "show")}
               id="menu-mini-button"
               ref={miniButtonRef}
-              style={{ display: navigationExpend ? "none" : "block" }}
+              style={{
+                display: navigationExpend ? "none" : "block",
+              }}
             >
               <FiAlignLeft size={24} />
             </a>
+
             <a
               href="#"
               onClick={(e) => handleNavigationExpendUp(e, "hide")}
               id="menu-expend-button"
               ref={expendButtonRef}
-              style={{ display: navigationExpend ? "block" : "none" }}
+              style={{
+                display: navigationExpend ? "block" : "none",
+              }}
             >
               <FiArrowRight size={24} />
             </a>
           </div>
+
           <div className="nxl-navigation-toggle navigation-down-1600">
             <a
               href="#"
               onClick={(e) => handleNavigationExpendDown(e, "hide")}
-              id="menu-mini-button"
-              ref={miniButtonRef}
-              style={{ display: navigationExpend ? "block" : "none" }}
+              id="menu-mini-button-down"
+              style={{
+                display: navigationExpend ? "block" : "none",
+              }}
             >
               <FiAlignLeft size={24} />
             </a>
+
             <a
               href="#"
               onClick={(e) => handleNavigationExpendDown(e, "show")}
-              id="menu-expend-button"
-              ref={expendButtonRef}
-              style={{ display: navigationExpend ? "none" : "block" }}
+              id="menu-expend-button-down"
+              style={{
+                display: navigationExpend ? "none" : "block",
+              }}
             >
               <FiArrowRight size={24} />
             </a>
           </div>
         </div>
-        {/* <!--! [End] Header Left !-->
-                <!--! [Start] Header Right !--> */}
+
+        {/* Header Right */}
         <div className="header-right ms-auto">
           <div className="d-flex align-items-center">
+            {/* Fullscreen */}
             <div className="nxl-h-item d-none d-sm-flex">
               <div className="full-screen-switcher">
                 <span className="nxl-head-link me-0">
@@ -224,6 +327,7 @@ const Header = () => {
                     className="maximize"
                     onClick={fullScreenMaximize}
                   />
+
                   <FiMinimize
                     size={20}
                     className="minimize"
@@ -232,6 +336,8 @@ const Header = () => {
                 </span>
               </div>
             </div>
+
+            {/* Theme */}
             <div className="nxl-h-item dark-light-theme">
               <div
                 className="nxl-head-link me-0 dark-button"
@@ -239,6 +345,7 @@ const Header = () => {
               >
                 <FiMoon size={20} />
               </div>
+
               <div
                 className="nxl-head-link me-0 light-button"
                 onClick={() => handleThemeMode("light")}
@@ -251,7 +358,6 @@ const Header = () => {
             <ProfileModal />
           </div>
         </div>
-        {/* <!--! [End] Header Right !--> */}
       </div>
     </header>
   );

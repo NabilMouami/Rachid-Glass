@@ -21,6 +21,7 @@ import {
   FiTrash2,
   FiPercent,
   FiX,
+  FiSave,
 } from "react-icons/fi";
 import AsyncSelect from "react-select/async";
 import Select from "react-select";
@@ -33,10 +34,11 @@ import topTost from "@/utils/topTost";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 
-const roundToNextMultipleOfThree = (value) => {
-  const num = parseFloat(value) || 0;
-  if (num <= 0) return 0;
-  return Math.ceil(num / 3) * 3;
+const calculateItemTotal = (item) => {
+  const quantity = parseFloat(item.quantity) || 0;
+  const unitPrice = parseFloat(item.unitPrice) || 0;
+
+  return quantity * unitPrice;
 };
 
 // Custom ClearIndicator for react-select
@@ -109,6 +111,7 @@ const paymentTypeOptions = [
   { value: "cheque", label: "Chèque" },
   { value: "virement", label: "Virement Bancaire" },
   { value: "carte", label: "Carte Bancaire" },
+  { value: "effet", label: "Paiement par Effet" },
   { value: "multiple", label: "Paiement Multiple" },
   { value: "non_paye", label: "Non Payé" },
 ];
@@ -241,6 +244,7 @@ const FactureDetailsPage = () => {
   const navigate = useNavigate();
 
   const [loading, setLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   const [facture, setFacture] = useState(null);
   const [loadingProduits, setLoadingProduits] = useState(true);
   const [products, setProducts] = useState([]);
@@ -256,6 +260,7 @@ const FactureDetailsPage = () => {
     discountType: "fixed",
     discountValue: 0,
     paymentType: "non_paye",
+    chequeNumber: "",
 
     // TVA specific fields
     tvaRate: 20,
@@ -379,15 +384,13 @@ const FactureDetailsPage = () => {
         designation: "",
         produit_id: null,
         produit: null,
-        unitPrice: 0,
+        unitPrice: "0.00",
         totalPrice: 0,
       };
     } else {
       const produit = selectedOption.data;
-      const unitPrice = parseFloat(produit.prix_vente) || 0;
+      const unitPrice = String(produit.prix_vente ?? "");
       const item = updatedItems[index];
-      const calcV1 = roundToNextMultipleOfThree(item.v1) / 100;
-      const calcV2 = roundToNextMultipleOfThree(item.v2) / 100;
       updatedItems[index] = {
         ...item,
         code: produit.reference,
@@ -395,7 +398,7 @@ const FactureDetailsPage = () => {
         produit_id: selectedOption.value,
         produit: produit,
         unitPrice: unitPrice,
-        totalPrice: item.quantity * calcV1 * calcV2 * unitPrice,
+        totalPrice: calculateItemTotal({ ...item, unitPrice }),
       };
     }
 
@@ -425,10 +428,10 @@ const FactureDetailsPage = () => {
             id: ligne.id || `temp-${index}`,
             code: ligne.produit?.reference || "",
             designation: ligne.produit?.designation || "",
-            quantity: parseFloat(ligne.quantite) || 0,
+            quantity: String(ligne.quantite ?? ""),
             v1: parseFloat(ligne.v1) || 1,
             v2: parseFloat(ligne.v2) || 1,
-            unitPrice: parseFloat(ligne.prix_unitaire) || 0,
+            unitPrice: String(ligne.prix_unitaire ?? ""),
             totalPrice: parseFloat(ligne.total_ligne) || 0,
             tva_ligne: ligne.tva_ligne ? parseFloat(ligne.tva_ligne) : null,
             produit_id: ligne.produit_id,
@@ -458,9 +461,13 @@ const FactureDetailsPage = () => {
         discountType: data.discountType || "fixed",
         discountValue: parseFloat(data.discountValue) || 0,
         paymentType: data.paymentType || "non_paye",
+        chequeNumber: data.chequeNumber || "",
 
         // TVA fields
-        tvaRate: parseFloat(data.tvaRate) || 20,
+        tvaRate:
+          data.tvaRate !== null && data.tvaRate !== undefined
+            ? parseFloat(data.tvaRate)
+            : 20,
         includeTvaInPrice: data.includeTvaInPrice !== false,
 
         items: mappedItems,
@@ -513,11 +520,11 @@ const FactureDetailsPage = () => {
   const totalHT = Math.max(0, subTotal - discount);
 
   // TVA = Total HT × (TVA_rate / 100)
-  const tvaRate = parseFloat(formData.tvaRate) || 20;
+  const parsedTvaRate = parseFloat(formData.tvaRate);
+  const tvaRate = Number.isFinite(parsedTvaRate) ? parsedTvaRate : 20;
   const tvaAmount = totalHT * (tvaRate / 100);
 
-  // Total TTC = Total HT + TVA
-  const totalTTC = totalHT + tvaAmount;
+  const totalTTC = formData.includeTvaInPrice ? totalHT + tvaAmount : totalHT;
 
   const totalAdvancement = formData.advancements.reduce(
     (sum, adv) => sum + parseFloat(adv.amount || 0),
@@ -581,17 +588,20 @@ const FactureDetailsPage = () => {
   // Handlers
   const handleItemChange = (index, field, value) => {
     const updatedItems = [...formData.items];
+    // Keep raw string for unitPrice/quantity while typing; parse only for math
+    const parsed =
+      value === "" ||
+      value === "-" ||
+      field === "quantity" ||
+      field === "unitPrice"
+        ? value
+        : parseFloat(value);
     updatedItems[index] = {
       ...updatedItems[index],
-      [field]: parseFloat(value) || 0,
+      [field]: parsed,
     };
 
-    // Recalculate total with v1/v2 factors
-    const item = updatedItems[index];
-    const calcV1 = roundToNextMultipleOfThree(item.v1) / 100;
-    const calcV2 = roundToNextMultipleOfThree(item.v2) / 100;
-    updatedItems[index].totalPrice =
-      item.quantity * calcV1 * calcV2 * item.unitPrice;
+    updatedItems[index].totalPrice = calculateItemTotal(updatedItems[index]);
 
     setFormData((prev) => ({ ...prev, items: updatedItems }));
   };
@@ -601,10 +611,10 @@ const FactureDetailsPage = () => {
       id: `temp-${Date.now()}`,
       code: "",
       designation: "",
-      quantity: 1,
+      quantity: "1",
       v1: 1,
       v2: 1,
-      unitPrice: 0,
+      unitPrice: "0",
       totalPrice: 0,
       tva_ligne: null,
       produit_id: null,
@@ -657,6 +667,135 @@ const FactureDetailsPage = () => {
     setFormData((prev) => ({ ...prev, advancements: updatedAdvancements }));
   };
 
+  const handleSaveChanges = async () => {
+    if (!formData.customerName.trim()) {
+      topTost("Le nom du client est requis", "error");
+      return;
+    }
+
+    if (formData.items.length === 0) {
+      topTost("La facture doit avoir au moins un article", "error");
+      return;
+    }
+
+    for (const item of formData.items) {
+      if (!item.produit_id) {
+        topTost(
+          "Tous les articles doivent avoir un produit sélectionné",
+          "error",
+        );
+        return;
+      }
+
+      const quantity = Number(item.quantity);
+      const unitPrice = Number(item.unitPrice);
+      if (
+        !Number.isFinite(quantity) ||
+        quantity <= 0 ||
+        !Number.isFinite(unitPrice) ||
+        unitPrice < 0
+      ) {
+        topTost(
+          "La quantité doit être positive et le prix unitaire valide",
+          "error",
+        );
+        return;
+      }
+    }
+
+    if (formData.paymentType === "cheque" && !formData.chequeNumber.trim()) {
+      topTost("Le numéro de chèque est requis", "error");
+      return;
+    }
+
+    if (totalAdvancement > totalTTC) {
+      topTost("Les avances ne peuvent pas dépasser le total TTC", "error");
+      return;
+    }
+
+    for (const advancement of formData.advancements) {
+      if (
+        !Number.isFinite(Number(advancement.amount)) ||
+        advancement.amount <= 0
+      ) {
+        topTost("Chaque avance doit avoir un montant positif", "error");
+        return;
+      }
+      if (
+        !advancement.paymentDate ||
+        isNaN(new Date(advancement.paymentDate).getTime())
+      ) {
+        topTost("Chaque avance doit avoir une date valide", "error");
+        return;
+      }
+    }
+
+    setIsSaving(true);
+    try {
+      const updateData = {
+        customerName: formData.customerName.trim(),
+        customerPhone: formData.customerPhone.trim(),
+        issueDate: formData.issueDate.toISOString(),
+        notes: formData.notes,
+        status: formData.status,
+        discountType: formData.discountType,
+        discountValue: Number(formData.discountValue) || 0,
+        paymentType: formData.paymentType,
+        chequeNumber:
+          formData.paymentType === "cheque"
+            ? formData.chequeNumber.trim()
+            : null,
+        tvaRate,
+        tvaAmount,
+        includeTvaInPrice: formData.includeTvaInPrice,
+        subTotal,
+        discountAmount: discount,
+        totalHT,
+        totalTTC,
+        advancement: totalAdvancement,
+        remainingAmount,
+        ice: formData.ice,
+        ste: formData.ste,
+        lignes: formData.items.map((item) => ({
+          produit_id: item.produit_id,
+          quantite: Number(item.quantity),
+          v1: Number(item.v1) || 1,
+          v2: Number(item.v2) || 1,
+          prix_unitaire: Number(item.unitPrice),
+          remise_ligne: Number(item.remise_ligne) || 0,
+          total_ligne: Number(item.totalPrice),
+          tva_ligne: item.tva_ligne,
+          designation: item.designation,
+        })),
+        advancements: formData.advancements.map((advancement) => ({
+          amount: Number(advancement.amount),
+          paymentDate: advancement.paymentDate.toISOString(),
+          paymentMethod: advancement.paymentMethod,
+          reference: advancement.reference,
+          notes: advancement.notes,
+        })),
+      };
+
+      const response = await axios.put(
+        `${config_url}/api/factures/${id}`,
+        updateData,
+      );
+      if (response.data?.facture) {
+        setFacture(response.data.facture);
+      }
+      topTost("Facture mise à jour avec succès!", "success");
+    } catch (error) {
+      console.error("Error updating invoice:", error);
+      topTost(
+        error.response?.data?.message ||
+          "Erreur lors de la mise à jour de la facture",
+        "error",
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const buildPrintHTML = ({ autoPrint = false } = {}) => {
     const creationDateFormatted = formatDateWithTime(formData.issueDate);
     const paymentTypeLabel =
@@ -695,48 +834,90 @@ const FactureDetailsPage = () => {
       letter-spacing: 1px;
     }
 
-
-    .info {
+    /* ===== Client identifiers (ICE / STE) ===== */
+    .client-ids {
       margin-top: 120px;
+      margin-bottom: 28px;
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 20px;
-      border: 1.5px solid #000;
-      padding: 12px 16px;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    .client-id {
+      display: inline-flex;
+      align-items: stretch;
+      border: 1px solid #e3cfcf;
       border-radius: 4px;
-      background: #fafafa;
+      overflow: hidden;
+      font-size: 0.72rem;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
 
-    .client-name {
-      font-weight: 700;
-      font-size: 0.75rem;
-      margin-top: 2px;
-      display: inline-block;
-    }
-
-    .client-detail {
-      margin-top: 6px;
-      padding: 5px 10px;
-      background: #f4f7fb;
-      border-left: 3px solid #1a3a6e;
-      border-radius: 0 4px 4px 0;
-      font-size: 0.7rem;
-      line-height: 1.5;
-    }
-
-    .client-detail-label {
+    .client-id-label {
+      background: #8b2e2e;
+      color: #fff;
       font-weight: 800;
-      color: #1a3a6e;
+      letter-spacing: 1px;
+      padding: 4px 10px;
+    }
+
+    .client-id-value {
+      background: #fbf6f6;
+      color: #111;
+      font-weight: 800;
+      font-size: 1.1rem;
+
       letter-spacing: 0.5px;
+      padding: 4px 12px;
     }
 
-    .client-detail-value {
+    /* ===== Invoice info band ===== */
+    .invoice-info {
+      display: flex;
+      margin-bottom: 18px;
+      border: 1px solid #e3cfcf;
+      border-top: 3px solid #8b2e2e;
+      border-radius: 0 0 6px 6px;
+      background: #fbf6f6;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+      page-break-inside: avoid;
+    }
+
+    .invoice-info-item {
+      flex: 1;
+      padding: 9px 14px;
+      text-align: center;
+    }
+
+    .invoice-info-item + .invoice-info-item {
+      border-left: 1px solid #e3cfcf;
+    }
+
+    .invoice-info-label {
+      font-size: 0.9rem;
       font-weight: 700;
-      color: #000;
+      letter-spacing: 1.2px;
+      color: #8b2e2e;
+      margin-bottom: 4px;
     }
 
-    table {
+    .invoice-info-value {
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: #111;
+      line-height: 1.3;
+    }
+
+    .invoice-info-sub {
+      display: block;
+      margin-top: 2px;
+      font-size: 0.65rem;
+      font-weight: 700;
+      color: #555;
+    }    table {
       width: 100%;
       border-collapse: collapse;
       margin-top: 10px;
@@ -744,41 +925,46 @@ const FactureDetailsPage = () => {
 
     th, td {
       border: 1.5px solid #000;
-      padding: 6px;
+      padding: 8px;
+      font-size: 0.85rem;
     }
 
     th {
       background: #f2f2f2;
       text-align: center;
+      font-size: 0.9rem;
+      font-weight: 800;
     }
 
     .text-center { text-align: center; }
     .text-end { text-align: right; }
 
     .totals {
-      margin-top: 25px;
+      margin-top: 40%;
       display: flex;
       flex-direction: column;
       align-items: flex-end;
-      gap: 6px;
+      gap: 8px;
+      font-size: 0.9rem;
     }
 
     .net-box {
       display: flex;
       gap: 15px;
       font-weight: bold;
+      font-size: 1rem;
     }
 
     .net-box span {
       border: 2px solid #000;
-      padding: 10px 18px;
-      font-size: 0.7rem;
+      padding: 12px 20px;
+      font-size: 1rem;
     }
 
     .italic {
       font-style: italic;
       font-weight: bold;
-      font-size: 0.7rem;
+      font-size: 0.85rem;
       text-align: right;
     }
 
@@ -805,16 +991,34 @@ const FactureDetailsPage = () => {
 <body>
 
 
+  ${
+    formData.ice || formData.ste
+      ? `
+  <div class="client-ids">
+    ${formData.ste ? `<div class="client-id"><span class="client-id-label">STE</span><span class="client-id-value">${formData.ste}</span></div>` : ""}
+    ${formData.ice ? `<div class="client-id"><span class="client-id-label">ICE</span><span class="client-id-value">${formData.ice}</span></div>` : ""}
+  </div>`
+      : ""
+  }
 
-  <div class="info">
-    <div>
-      ${formData.ice ? `<div class="client-detail"><span class="client-detail-label">ICE :</span> <span class="client-detail-value">${formData.ice}</span></div>` : ""}
-      ${formData.ste ? `<div class="client-detail"><span class="client-detail-label">STE :</span> <span class="client-detail-value">${formData.ste}</span></div>` : ""}
+  <div class="invoice-info">
+    <div class="invoice-info-item">
+      <div class="invoice-info-label">Facture N°</div>
+      <div class="invoice-info-value">${facture.invoiceNumber}</div>
     </div>
-     <div style="text-align:right; line-height: 1.6;">
-      <strong>Facture N° :</strong> ${facture.invoiceNumber}<br/>
-      <strong>Date De Facture :</strong> ${creationDateFormatted}<br/>
-      <strong>Mode de Règlement :</strong> ${paymentTypeLabel}
+    <div class="invoice-info-item">
+      <div class="invoice-info-label">Date de facture</div>
+      <div class="invoice-info-value">${creationDateFormatted}</div>
+    </div>
+    <div class="invoice-info-item">
+      <div class="invoice-info-label">Mode de règlement</div>
+      <div class="invoice-info-value">
+        ${paymentTypeLabel}${
+          formData.paymentType === "cheque" && formData.chequeNumber
+            ? `<span class="invoice-info-sub">N° ${formData.chequeNumber}</span>`
+            : ""
+        }
+      </div>
     </div>
   </div>
 
@@ -836,7 +1040,7 @@ const FactureDetailsPage = () => {
           <td>${item.code || "—"}</td>
           <td>${item.designation || "—"}</td>
           <td class="text-center">${item.quantity}</td>
-          <td class="text-end">${formatAmount(item.unitPrice)}</td>
+          <td class="text-end">${item.unitPrice}</td>
           <td class="text-end">${formatAmount(item.totalPrice)}</td>
         </tr>
       `,
@@ -848,19 +1052,12 @@ const FactureDetailsPage = () => {
   <div class="totals">
     ${discount > 0 ? `<div>Remise : -${formatAmount(discount)} DH</div>` : ""}
     <div>Total HT : ${formatAmount(totalHT)} DH</div>
-    <div>TVA (${tvaRate}%) :</div>
+    <div>TVA (${tvaRate}%) : ${formatAmount(tvaAmount)} DH</div>
     <div class="net-box">
       <span>Net TTC à payer</span>
-      <span>${formatAmount(totalTTC.toFixed(0))} DH</span>
+      <span>${formatAmount(totalTTC)} DH</span>
     </div>
-    ${
-      totalAdvancement > 0
-        ? `
-      <div>Avancements : -${formatAmount(totalAdvancement.toFixed(0))} DH</div>
-      <div>Reste à payer : ${formatAmount(remainingAmount.toFixed(0))} DH</div>
-    `
-        : ""
-    }
+   
     <div class="italic">
       ${totalToFrenchText(totalTTC.toFixed(0))}
     </div>
@@ -974,6 +1171,14 @@ const FactureDetailsPage = () => {
         </div>
 
         <div className="d-flex gap-2 flex-wrap">
+          <Button
+            color="primary"
+            onClick={handleSaveChanges}
+            disabled={isSaving}
+          >
+            <FiSave className="me-2" />
+            {isSaving ? "Enregistrement..." : "Enregistrer"}
+          </Button>
           <Button color="outline-primary" onClick={handlePrint}>
             <FiPrinter className="me-2" /> Imprimer
           </Button>
@@ -1103,6 +1308,26 @@ const FactureDetailsPage = () => {
                   ))}
                 </select>
               </div>
+              {formData.paymentType === "cheque" && (
+                <div className="form-group mb-3">
+                  <label className="form-label">
+                    Numéro de Chèque <span className="text-danger">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="Ex: 1234567"
+                    value={formData.chequeNumber}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        chequeNumber: e.target.value,
+                      }))
+                    }
+                    required
+                  />
+                </div>
+              )}
             </div>
           </Card>
         </Col>
@@ -1193,7 +1418,10 @@ const FactureDetailsPage = () => {
         </div>
 
         <div className="table-responsive" style={{ overflow: "visible" }}>
-          <table className="table table-bordered table-sm">
+          <table
+            className="table table-bordered table-sm"
+            style={{ fontSize: "1rem" }}
+          >
             <thead className="table-light">
               <tr>
                 <th style={{ width: "15%" }}>Code</th>
@@ -1272,7 +1500,7 @@ const FactureDetailsPage = () => {
                           {item.produit && (
                             <small className="text-muted d-block mt-1">
                               Stock: {item.produit.qty || 0} | Prix:{" "}
-                              {item.unitPrice?.toFixed(2) || "0.00"} DH
+                              {item.unitPrice} DH
                             </small>
                           )}
                         </>
@@ -1289,7 +1517,7 @@ const FactureDetailsPage = () => {
                           handleItemChange(index, "quantity", e.target.value)
                         }
                         min="0"
-                        step="0.01"
+                        step="any"
                       />
                     </td>
 
@@ -1303,7 +1531,7 @@ const FactureDetailsPage = () => {
                           handleItemChange(index, "unitPrice", e.target.value)
                         }
                         min="0"
-                        step="0.01"
+                        step="any"
                       />
                     </td>
 
@@ -1452,8 +1680,8 @@ const FactureDetailsPage = () => {
                 <strong>{formatAmount(totalHT)} Dh</strong>
               </div>
               <div className="d-flex justify-content-between mb-2">
-                <span>TVA (20%):</span>
-                <strong className="text-info">20%</strong>
+                <span>TVA ({tvaRate}%):</span>
+                <strong className="text-info">+{tvaAmount.toFixed(2)} DH</strong>
               </div>
               <div className="d-flex justify-content-between mb-2 fw-bold border-top pt-2">
                 <span>Total TTC:</span>

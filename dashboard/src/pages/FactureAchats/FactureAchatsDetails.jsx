@@ -193,6 +193,7 @@ const FactureAchatsDetailsPage = () => {
     discountType: "fixed",
     discountValue: 0,
     paymentType: "non_paye",
+    chequeNumber: "",
     tvaRate: 20,
     includeTvaInPrice: true,
     items: [],
@@ -383,6 +384,7 @@ const FactureAchatsDetailsPage = () => {
         discountType: data.discountType || "fixed",
         discountValue: parseFloat(data.discountValue) || 0,
         paymentType: data.paymentType || "non_paye",
+        chequeNumber: data.chequeNumber || "",
         tvaRate: parseFloat(data.tvaRate) || 20,
         includeTvaInPrice: data.includeTvaInPrice !== false,
         items: mappedItems,
@@ -392,7 +394,7 @@ const FactureAchatsDetailsPage = () => {
     } catch (err) {
       console.error(err);
       topTost("Erreur chargement facture achat", "error");
-      navigate("/facture-achat/list");
+      navigate("/facture-achats/list");
     } finally {
       setLoading(false);
     }
@@ -494,6 +496,17 @@ const FactureAchatsDetailsPage = () => {
       maximumFractionDigits: 2,
     });
 
+  const formatPreciseAmount = (value) =>
+    Number(value || 0).toLocaleString("fr-FR", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 6,
+    });
+
+  const formatQuantity = (value) =>
+    Number(value || 0).toLocaleString("fr-FR", {
+      maximumFractionDigits: 6,
+    });
+
   const handleItemChange = (index, field, value) => {
     const updatedItems = [...formData.items];
     const numValue = parseFloat(value) || 0;
@@ -542,6 +555,14 @@ const FactureAchatsDetailsPage = () => {
       return;
     }
 
+    if (formData.paymentType === "cheque" && !formData.chequeNumber.trim()) {
+      topTost(
+        "Le numéro de chèque est requis pour un paiement par chèque",
+        "error",
+      );
+      return;
+    }
+
     try {
       // Recalculate totals to ensure consistency
       const currentSubTotal = formData.items.reduce(
@@ -574,6 +595,10 @@ const FactureAchatsDetailsPage = () => {
         discountType: formData.discountType,
         discountValue: parseFloat(formData.discountValue) || 0,
         paymentType: formData.paymentType,
+        chequeNumber:
+          formData.paymentType === "cheque"
+            ? formData.chequeNumber.trim()
+            : null,
         tvaRate: formData.tvaRate,
         includeTvaInPrice: formData.includeTvaInPrice,
         subTotal: currentSubTotal,
@@ -766,9 +791,9 @@ const FactureAchatsDetailsPage = () => {
         <tr>
           <td>${item.code || "—"}</td>
           <td>${item.designation || "—"}</td>
-          <td class="text-center">${item.quantity}</td>
-          <td class="text-end">${formatAmount(item.unitPrice)}</td>
-          <td class="text-end">${formatAmount(item.totalPrice)}</td>
+          <td class="text-center">${formatQuantity(item.quantity)}</td>
+          <td class="text-end">${formatPreciseAmount(item.unitPrice)}</td>
+          <td class="text-end">${formatPreciseAmount(item.totalPrice)}</td>
         </tr>
       `,
         )
@@ -862,9 +887,9 @@ const FactureAchatsDetailsPage = () => {
             <tr>
               <td style="border:1.5px solid #000; padding:6px;">${item.code || "—"}</td>
               <td style="border:1.5px solid #000; padding:6px;">${item.designation || "—"}</td>
-              <td style="border:1.5px solid #000; padding:6px; text-align:center;">${item.quantity}</td>
-              <td style="border:1.5px solid #000; padding:6px; text-align:right;">${formatAmount(item.unitPrice)}</td>
-              <td style="border:1.5px solid #000; padding:6px; text-align:right;">${formatAmount(item.totalPrice)}</td>
+              <td style="border:1.5px solid #000; padding:6px; text-align:center;">${formatQuantity(item.quantity)}</td>
+              <td style="border:1.5px solid #000; padding:6px; text-align:right;">${formatPreciseAmount(item.unitPrice)}</td>
+              <td style="border:1.5px solid #000; padding:6px; text-align:right;">${formatPreciseAmount(item.totalPrice)}</td>
             </tr>
           `,
             )
@@ -1127,6 +1152,28 @@ const FactureAchatsDetailsPage = () => {
                   ))}
                 </select>
               </div>
+              {formData.paymentType === "cheque" && (
+                <div className="form-group mb-3">
+                  <label htmlFor="chequeNumber" className="form-label">
+                    Numéro de Chèque: <span className="text-danger">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    id="chequeNumber"
+                    placeholder="Ex: 1234567"
+                    maxLength={100}
+                    value={formData.chequeNumber}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        chequeNumber: e.target.value,
+                      }))
+                    }
+                    required
+                  />
+                </div>
+              )}
             </div>
           </Card>
         </Col>
@@ -1303,7 +1350,7 @@ const FactureAchatsDetailsPage = () => {
                           {item.produit && (
                             <small className="text-muted d-block mt-1">
                               Stock: {item.produit.qty || 0} | Prix Achat:{" "}
-                              {item.unitPrice?.toFixed(2) || "0.00"} DH
+                              {formatPreciseAmount(item.unitPrice)} DH
                             </small>
                           )}
                         </>
@@ -1319,7 +1366,7 @@ const FactureAchatsDetailsPage = () => {
                           handleItemChange(index, "quantity", e.target.value)
                         }
                         min="0"
-                        step="0.01"
+                        step="0.000001"
                       />
                     </td>
 
@@ -1332,13 +1379,13 @@ const FactureAchatsDetailsPage = () => {
                           handleItemChange(index, "unitPrice", e.target.value)
                         }
                         min="0"
-                        step="0.01"
+                        step="0.000001"
                       />
                     </td>
 
                     <td className="align-middle text-end">
                       <span className="fw-bold text-success">
-                        {item.totalPrice?.toFixed(2) || "0.00"} Dh
+                        {formatPreciseAmount(item.totalPrice)} Dh
                       </span>
                     </td>
 

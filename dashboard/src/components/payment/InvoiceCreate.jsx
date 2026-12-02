@@ -51,6 +51,7 @@ const paymentTypeOptions = [
   { value: "cheque", label: "Chèque" },
   { value: "virement", label: "Virement Bancaire" },
   { value: "carte", label: "Carte Bancaire" },
+  { value: "effet", label: "Paiement par Effet" },
   { value: "multiple", label: "Paiement Multiple" },
   { value: "non_paye", label: "Non Payé" },
 ];
@@ -84,6 +85,7 @@ const FactureCreate = () => {
   const [discountAmount, setDiscountAmount] = useState(0);
   const [discountType, setDiscountType] = useState("fixed");
   const [paymentType, setPaymentType] = useState("espece");
+  const [chequeNumber, setChequeNumber] = useState("");
   const [createdInvoiceId, setCreatedInvoiceId] = useState(null);
   const [selectedClientId, setSelectedClientId] = useState("");
   const [isLoadingClients, setIsLoadingClients] = useState(false);
@@ -495,6 +497,7 @@ const FactureCreate = () => {
     setDiscountAmount(0);
     setDiscountType("fixed");
     setPaymentType("espece");
+    setChequeNumber("");
     setCreatedInvoiceId(null);
     setSelectedClientId("");
     setTvaRate(20);
@@ -542,6 +545,14 @@ const FactureCreate = () => {
 
     if (discount > subTotal) {
       topTost("La remise ne peut pas dépasser le sous-total", "error");
+      return false;
+    }
+
+    if (paymentType === "cheque" && !chequeNumber.trim()) {
+      topTost(
+        "Le numéro de chèque est requis pour un paiement par chèque",
+        "error",
+      );
       return false;
     }
 
@@ -607,6 +618,7 @@ const FactureCreate = () => {
         discountType: discountType,
         discountValue: parseFloat(discountAmount),
         paymentType: paymentType,
+        chequeNumber: paymentType === "cheque" ? chequeNumber.trim() : null,
 
         // TVA fields
         tvaRate: parseFloat(tvaRate),
@@ -655,7 +667,8 @@ const FactureCreate = () => {
                   amount: parseFloat(advancementPrice),
                   paymentDate: new Date(),
                   paymentMethod: paymentType || "espece",
-                  reference: "",
+                  reference:
+                    paymentType === "cheque" ? chequeNumber.trim() : "",
                   notes: "Avancement initial",
                 },
               ]
@@ -951,6 +964,25 @@ const FactureCreate = () => {
                     </select>
                   </div>
                 </div>
+                {paymentType === "cheque" && (
+                  <div className="col-md-3">
+                    <div className="form-group">
+                      <label htmlFor="chequeNumber" className="form-label">
+                        Numéro de Chèque:{" "}
+                        <span className="text-danger">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        id="chequeNumber"
+                        placeholder="Ex: 1234567"
+                        value={chequeNumber}
+                        onChange={(e) => setChequeNumber(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
+                )}
                 <div className="col-md-3">
                   <div className="form-group">
                     <label htmlFor="tvaRate" className="form-label">
@@ -1366,6 +1398,9 @@ const FactureCreate = () => {
                       {paymentTypeOptions.find(
                         (opt) => opt.value === paymentType,
                       )?.label || "Non spécifié"}
+                      {paymentType === "cheque" && chequeNumber
+                        ? ` (N° ${chequeNumber})`
+                        : ""}
                     </p>
                   </div>
                   <div className="form-group">

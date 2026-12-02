@@ -77,6 +77,7 @@ const FactureAchatCreate = () => {
   const [discountAmount, setDiscountAmount] = useState(0);
   const [discountType, setDiscountType] = useState("fixed");
   const [paymentType, setPaymentType] = useState("espece");
+  const [chequeNumber, setChequeNumber] = useState("");
   const [createdInvoiceId, setCreatedInvoiceId] = useState(null);
   const [selectedSupplierId, setSelectedSupplierId] = useState("");
   const [isLoadingSuppliers, setIsLoadingSuppliers] = useState(false);
@@ -88,6 +89,7 @@ const FactureAchatCreate = () => {
   const [includeTvaInPrice, setIncludeTvaInPrice] = useState(true);
   const [ice, setIce] = useState("");
   const [ste, setSte] = useState("");
+  const [invoiceNumber, setInvoiceNumber] = useState("");
 
   const selectRefs = useRef({});
   const navigate = useNavigate();
@@ -449,6 +451,7 @@ const FactureAchatCreate = () => {
     setDiscountAmount(0);
     setDiscountType("fixed");
     setPaymentType("espece");
+    setChequeNumber("");
     setCreatedInvoiceId(null);
     setSelectedSupplierId("");
     setTvaRate(20);
@@ -458,6 +461,7 @@ const FactureAchatCreate = () => {
     setPriceAlerts({});
     setIce("");
     setSte("");
+    setInvoiceNumber("");
   };
 
   const validateForm = () => {
@@ -480,6 +484,14 @@ const FactureAchatCreate = () => {
 
     if (discount > subTotal) {
       topTost("La remise ne peut pas dépasser le sous-total", "error");
+      return false;
+    }
+
+    if (paymentType === "cheque" && !chequeNumber.trim()) {
+      topTost(
+        "Le numéro de chèque est requis pour un paiement par chèque",
+        "error",
+      );
       return false;
     }
 
@@ -531,6 +543,7 @@ const FactureAchatCreate = () => {
       const calculatedTotalTTC = totalTTC;
 
       const invoiceData = {
+        invoiceNumber: invoiceNumber || "",
         fornisseurId: selectedSupplierId || null,
         supplierName: supplierName.trim(),
         supplierPhone: supplierPhone.trim(),
@@ -543,6 +556,7 @@ const FactureAchatCreate = () => {
         discountType: discountType,
         discountValue: parseFloat(discountAmount),
         paymentType: paymentType,
+        chequeNumber: paymentType === "cheque" ? chequeNumber.trim() : null,
         tvaRate: parseFloat(tvaRate),
         tvaAmount: parseFloat(calculatedTvaAmount),
         includeTvaInPrice: includeTvaInPrice,
@@ -784,6 +798,23 @@ const FactureAchatCreate = () => {
                     }}
                   />
                 </div>
+                <div className="col-md-6">
+                  <div className="form-group">
+                    <label className="form-label">
+                      Numéro de Facture (Optionnel):
+                    </label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="Laisser vide pour générer automatiquement"
+                      value={invoiceNumber}
+                      onChange={(e) => setInvoiceNumber(e.target.value)}
+                    />
+                    <small className="text-muted">
+                      Si vide, un numéro sera généré automatiquement
+                    </small>
+                  </div>
+                </div>
               </div>
 
               {/* Status, Payment Type, TVA */}
@@ -807,6 +838,26 @@ const FactureAchatCreate = () => {
                     </select>
                   </div>
                 </div>
+                {paymentType === "cheque" && (
+                  <div className="col-md-3">
+                    <div className="form-group">
+                      <label htmlFor="chequeNumber" className="form-label">
+                        Numéro de Chèque:{" "}
+                        <span className="text-danger">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        id="chequeNumber"
+                        placeholder="Ex: 1234567"
+                        maxLength={100}
+                        value={chequeNumber}
+                        onChange={(e) => setChequeNumber(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
+                )}
                 <div className="col-md-3">
                   <div className="form-group">
                     <label htmlFor="paymentType" className="form-label">

@@ -18,7 +18,7 @@ import LoginCreative from "../pages/login-creative";
 
 import RequireAuth from "@/components/authentication/RequireAuth";
 
-import { Navigate } from "react-router-dom";
+import { Navigate, createHashRouter } from "react-router-dom";
 import InvoicesList from "../pages/Invoices/invoices-list";
 import DevisCreate from "@/components/payment/DevisCreate";
 import DevisList from "../pages/Devis/devis-list";
@@ -42,7 +42,7 @@ import FactureAchatsList from "../pages/FactureAchats/FactureAchatsList";
 import FactureAchatsDetailsPage from "../pages/FactureAchats/FactureAchatsDetails";
 import CaissierPage from "../pages/BonLivraison/Caissierpage";
 
-export const router = createBrowserRouter([
+export const router = createHashRouter([
   {
     path: "/",
     element: <LayoutAuth />,

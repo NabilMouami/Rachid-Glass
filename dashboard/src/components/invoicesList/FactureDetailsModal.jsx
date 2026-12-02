@@ -63,9 +63,9 @@ const buildInvoiceHTML = ({
     .map(
       (item, i) => `
       <tr class="${i % 2 === 0 ? "row-even" : "row-odd"}">
-        <td class="td-center">${parseFloat(item.quantity || 0).toFixed(2)}</td>
+        <td class="td-center">${item.quantity}</td>
         <td>${item.produit?.designation || item.designation || "-"}</td>
-        <td class="td-right">${parseFloat(item.unitPrice || 0).toFixed(2)}</td>
+        <td class="td-right">${item.unitPrice}</td>
         ${item.remise_ligne > 0 ? `<td class="td-right">${parseFloat(item.remise_ligne).toFixed(2)}</td>` : `<td class="td-center td-muted">—</td>`}
         <td class="td-right td-bold">${parseFloat(item.totalPrice || 0).toFixed(2)}</td>
       </tr>
@@ -246,6 +246,9 @@ const buildInvoiceHTML = ({
       border-color: #2c5aa0;
     }
     .client-id-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
       margin-top: 5px;
       padding: 4px 8px;
       background: rgba(255, 255, 255, 0.7);
@@ -253,6 +256,12 @@ const buildInvoiceHTML = ({
       border-radius: 0 4px 4px 0;
       font-size: 9.5px;
       line-height: 1.5;
+    }
+    .client-ids {
+      flex: 1;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
     }
     .client-id-label {
       font-weight: 800;
@@ -277,7 +286,7 @@ const buildInvoiceHTML = ({
     .data-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 9.5px;
+      font-size: 11px;
       margin-bottom: 14px;
     }
     .data-table thead tr {
@@ -285,10 +294,10 @@ const buildInvoiceHTML = ({
       color: #fff;
     }
     .data-table thead th {
-      padding: 7px 8px;
+      padding: 8px;
       text-align: left;
-      font-weight: 600;
-      font-size: 9px;
+      font-weight: 800;
+      font-size: 11px;
       letter-spacing: 0.4px;
     }
     .data-table thead th.th-center { text-align: center; }
@@ -297,7 +306,7 @@ const buildInvoiceHTML = ({
     .row-even { background: #fff; }
     .row-odd  { background: #f7f9fd; }
     .data-table tbody tr { border-bottom: 1px solid #e8edf5; }
-    .data-table tbody td { padding: 6px 8px; vertical-align: middle; }
+    .data-table tbody td { padding: 8px; vertical-align: middle; }
 
     .td-center { text-align: center; }
     .td-right  { text-align: right; }
@@ -446,8 +455,10 @@ const buildInvoiceHTML = ({
     <div class="info-card highlight">
       <div class="info-card-title">Client</div>
       <p><strong>${formData.customerName || "—"}</strong></p>
-      ${formData.ice ? `<p class="client-id-row"><span class="client-id-label">ICE :</span> <span class="client-id-value">${formData.ice}</span></p>` : ""}
-      ${formData.ste ? `<p class="client-id-row"><span class="client-id-label">STE :</span> <span class="client-id-value">${formData.ste}</span></p>` : ""}
+      <div class="client-ids">
+        ${formData.ste ? `<p class="client-id-row"><span class="client-id-label">STE :</span> <span class="client-id-value">${formData.ste}</span></p>` : ""}
+        ${formData.ice ? `<p class="client-id-row"><span class="client-id-label">ICE :</span> <span class="client-id-value">${formData.ice}</span></p>` : ""}
+      </div>
     </div>
     <!-- Invoice Meta -->
     <div class="info-card">
@@ -634,6 +645,7 @@ const paymentTypeOptions = [
   { value: "cheque", label: "Chèque" },
   { value: "virement", label: "Virement Bancaire" },
   { value: "carte", label: "Carte Bancaire" },
+  { value: "effet", label: "Paiement par Effet" },
   { value: "multiple", label: "Paiement Multiple" },
   { value: "non_paye", label: "Non Payé" },
 ];
@@ -643,6 +655,7 @@ const paymentMethodOptions = [
   { value: "cheque", label: "Chèque" },
   { value: "virement", label: "Virement Bancaire" },
   { value: "carte", label: "Carte Bancaire" },
+  { value: "effet", label: "Paiement par Effet" },
 ];
 
 const tvaOptions = [
@@ -785,6 +798,7 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
     discountType: "fixed",
     discountValue: 0,
     paymentType: "non_paye",
+    chequeNumber: "",
     tvaRate: 20,
     includeTvaInPrice: true,
     items: [],
@@ -912,7 +926,7 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
         designation: produit.designation,
         produit_id: selectedOption.value,
         produit: produit,
-        unitPrice: parseFloat(produit.prix_vente) || 0,
+        unitPrice: String(produit.prix_vente ?? 0),
         totalPrice: calculateItemTotal({
           ...updatedItems[index],
           unitPrice: parseFloat(produit.prix_vente) || 0,
@@ -928,8 +942,8 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
       produit: null,
       code: "",
       designation: "",
-      quantity: 1,
-      unitPrice: 0,
+      quantity: "1",
+      unitPrice: "0",
       remise_ligne: 0,
       totalPrice: 0,
       tva_ligne: null,
@@ -964,10 +978,10 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
             id: ligne.id || `temp-${index}`,
             code: ligne.produit?.reference || "",
             designation: ligne.produit?.designation || "",
-            quantity: parseFloat(ligne.quantite) || 0,
+            quantity: String(ligne.quantite ?? 0),
             v1: parseFloat(ligne.v1) || 1,
             v2: parseFloat(ligne.v2) || 1,
-            unitPrice: parseFloat(ligne.prix_unitaire) || 0,
+            unitPrice: String(ligne.prix_unitaire ?? 0),
             remise_ligne: parseFloat(ligne.remise_ligne) || 0,
             totalPrice: parseFloat(ligne.total_ligne) || 0,
             tva_ligne: ligne.tva_ligne ? parseFloat(ligne.tva_ligne) : null,
@@ -1000,6 +1014,7 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
         discountType: invoice.discountType || "fixed",
         discountValue: parseFloat(invoice.discountValue) || 0,
         paymentType: invoice.paymentType || "non_paye",
+        chequeNumber: invoice.chequeNumber || "",
         tvaRate: parseFloat(invoice.tvaRate) || 20,
         includeTvaInPrice: invoice.includeTvaInPrice !== false,
         items: mappedItems,
@@ -1099,7 +1114,12 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
     const updatedItems = [...formData.items];
     updatedItems[index] = {
       ...updatedItems[index],
-      [field]: field === "articleName" ? value : parseFloat(value) || 0,
+      [field]:
+        field === "articleName" ||
+        field === "quantity" ||
+        field === "unitPrice"
+          ? value
+          : parseFloat(value) || 0,
     };
     if (["quantity", "unitPrice", "remise_ligne"].includes(field)) {
       updatedItems[index].totalPrice = calculateItemTotal(updatedItems[index]);
@@ -1213,6 +1233,10 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
         discountType: formData.discountType,
         discountValue: parseFloat(formData.discountValue) || 0,
         paymentType: formData.paymentType,
+        chequeNumber:
+          formData.paymentType === "cheque"
+            ? (formData.chequeNumber || "").trim()
+            : null,
         tvaRate: formData.tvaRate,
         tvaAmount: tvaAmount,
         includeTvaInPrice: formData.includeTvaInPrice,
@@ -1230,10 +1254,10 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
         lignes: formData.items.map((item) => ({
           id: item.id?.toString().startsWith("temp-") ? undefined : item.id,
           produit_id: item.produit_id,
-          quantite: item.quantity,
+          quantite: Number(item.quantity),
           v1: item.v1,
           v2: item.v2,
-          prix_unitaire: item.unitPrice,
+          prix_unitaire: Number(item.unitPrice),
           remise_ligne: item.remise_ligne || 0,
           total_ligne: item.totalPrice,
           tva_ligne: item.tva_ligne,
@@ -1279,6 +1303,11 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
         minute: "2-digit",
       },
     );
+    const paymentTypeLabel =
+      paymentTypeOptions.find((opt) => opt.value === formData.paymentType)
+        ?.label ||
+      formData.paymentType ||
+      "—";
 
     const formatAmount = (value) =>
       Number(value || 0).toLocaleString("fr-FR", {
@@ -1317,39 +1346,86 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
     }
 
 
-    .info {
-    margin-top: 120px;
+    .client-ids {
+      margin-top: 120px;
+      margin-bottom: 28px;
       display: flex;
-      justify-content: space-between;
-      margin-bottom: 20px;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
     }
 
-    .client-name {
-      font-weight: 700;
-      font-size: 0.75rem;
-      margin-top: 2px;
-      display: inline-block;
+    .client-id {
+      display: inline-flex;
+      align-items: stretch;
+      border: 1px solid #e3cfcf;
+      border-radius: 4px;
+      overflow: hidden;
+      font-size: 0.72rem;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
 
-    .client-detail {
-      margin-top: 6px;
-      padding: 5px 10px;
-      background: #f4f7fb;
-      border-left: 3px solid #1a3a6e;
-      border-radius: 0 4px 4px 0;
-      font-size: 0.7rem;
-      line-height: 1.5;
-    }
-
-    .client-detail-label {
+    .client-id-label {
+      background: #8b2e2e;
+      color: #fff;
       font-weight: 800;
-      color: #1a3a6e;
-      letter-spacing: 0.5px;
+      letter-spacing: 1px;
+      padding: 4px 10px;
     }
 
-    .client-detail-value {
+    .client-id-value {
+      background: #fbf6f6;
+      color: #111;
+      font-weight: 800;
+      font-size: 1.1rem;
+      letter-spacing: 0.5px;
+      padding: 4px 12px;
+    }
+
+    .invoice-info {
+      display: flex;
+      margin-bottom: 18px;
+      border: 1px solid #e3cfcf;
+      border-top: 3px solid #8b2e2e;
+      border-radius: 0 0 6px 6px;
+      background: #fbf6f6;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+      page-break-inside: avoid;
+    }
+
+    .invoice-info-item {
+      flex: 1;
+      padding: 9px 14px;
+      text-align: center;
+    }
+
+    .invoice-info-item + .invoice-info-item {
+      border-left: 1px solid #e3cfcf;
+    }
+
+    .invoice-info-label {
+      font-size: 0.9rem;
       font-weight: 700;
-      color: #000;
+      letter-spacing: 1.2px;
+      color: #8b2e2e;
+      margin-bottom: 4px;
+    }
+
+    .invoice-info-value {
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: #111;
+      line-height: 1.3;
+    }
+
+    .invoice-info-sub {
+      display: block;
+      margin-top: 2px;
+      font-size: 0.65rem;
+      font-weight: 700;
+      color: #555;
     }
 
     table {
@@ -1360,41 +1436,45 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
 
     th, td {
       border: 1.5px solid #000;
-      padding: 6px;
+      padding: 8px;
+      font-size: 0.85rem;
     }
 
     th {
       background: #f2f2f2;
       text-align: center;
+      font-size: 0.9rem;
+      font-weight: 800;
     }
 
     .text-center { text-align: center; }
     .text-end { text-align: right; }
 
     .totals {
-      margin-top: 25px;
+      margin-top: 40%;
       display: flex;
       flex-direction: column;
       align-items: flex-end;
-      gap: 6px;
+      gap: 8px;
+      font-size: 0.9rem;
     }
 
     .net-box {
       display: flex;
       gap: 15px;
       font-weight: bold;
+      font-size: 1rem;
     }
-
     .net-box span {
       border: 2px solid #000;
-      padding: 10px 18px;
-      font-size: 0.7rem;
+      padding: 12px 20px;
+      font-size: 1rem;
     }
 
     .italic {
       font-style: italic;
       font-weight: bold;
-      font-size: 0.7rem;
+      font-size: 0.85rem;
       text-align: right;
     }
 
@@ -1422,16 +1502,34 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
 
 
 
-  <div class="info">
-    <div>
-      <strong>Client :</strong><br/>
-      <span class="client-name">${formData.customerName}</span><br/>
-      ${formData.ice ? `<div class="client-detail"><span class="client-detail-label">ICE :</span> <span class="client-detail-value">${formData.ice}</span></div>` : ""}
-      ${formData.ste ? `<div class="client-detail"><span class="client-detail-label">STE :</span> <span class="client-detail-value">${formData.ste}</span></div>` : ""}
+  ${
+    formData.ice || formData.ste
+      ? `
+  <div class="client-ids">
+    ${formData.ste ? `<div class="client-id"><span class="client-id-label">STE</span><span class="client-id-value">${formData.ste}</span></div>` : ""}
+    ${formData.ice ? `<div class="client-id"><span class="client-id-label">ICE</span><span class="client-id-value">${formData.ice}</span></div>` : ""}
+  </div>`
+      : ""
+  }
+
+  <div class="invoice-info">
+    <div class="invoice-info-item">
+      <div class="invoice-info-label">Facture N°</div>
+      <div class="invoice-info-value">${invoice.invoiceNumber}</div>
     </div>
-     <div style="text-align:right;">
-      <strong>N° Facture :</strong> ${invoice.invoiceNumber}<br/>
-      <strong>Date création :</strong> ${creationDateFormatted}
+    <div class="invoice-info-item">
+      <div class="invoice-info-label">Date de facture</div>
+      <div class="invoice-info-value">${creationDateFormatted}</div>
+    </div>
+    <div class="invoice-info-item">
+      <div class="invoice-info-label">Mode de règlement</div>
+      <div class="invoice-info-value">
+        ${paymentTypeLabel}${
+          formData.paymentType === "cheque" && formData.chequeNumber
+            ? `<span class="invoice-info-sub">N° ${formData.chequeNumber}</span>`
+            : ""
+        }
+      </div>
     </div>
   </div>
 
@@ -1442,7 +1540,7 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
         <th>Désignation</th>
         <th>Qté</th>
         <th>Prix U</th>
-        <th>Total HT</th>
+        <th>Montant</th>
       </tr>
     </thead>
     <tbody>
@@ -1453,7 +1551,7 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
           <td>${item.code || "—"}</td>
           <td>${item.designation || "—"}</td>
           <td class="text-center">${item.quantity}</td>
-          <td class="text-end">${formatAmount(item.unitPrice)}</td>
+          <td class="text-end">${item.unitPrice}</td>
           <td class="text-end">${formatAmount(item.totalPrice)}</td>
         </tr>
       `,
@@ -1465,10 +1563,10 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
   <div class="totals">
     ${discount > 0 ? `<div>Remise : -${formatAmount(discount)} DH</div>` : ""}
     <div>Total HT : ${formatAmount(totalHT)} DH</div>
-    <div>TVA (${formData.tvaRate || 20}%) :</div>
+    <div>TVA (${formData.tvaRate || 20}%) : ${formatAmount(tvaAmount)} DH</div>
     <div class="net-box">
       <span>Net TTC à payer</span>
-      <span>${formatAmount(totalTTC.toFixed(0))} DH</span>
+      <span>${formatAmount(totalTTC)} DH</span>
     </div>
     ${
       totalAdvancement > 0
@@ -1784,6 +1882,25 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
               </select>
             </div>
           </div>
+          {formData.paymentType === "cheque" && (
+            <div className="col-md-4">
+              <div className="form-group mb-3">
+                <label className="form-label">
+                  Numéro de Chèque <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="Ex: 1234567"
+                  value={formData.chequeNumber}
+                  onChange={(e) =>
+                    handleInputChange("chequeNumber", e.target.value)
+                  }
+                  required
+                />
+              </div>
+            </div>
+          )}
 
           <div className="col-md-6">
             <div className="form-group mb-3">
@@ -2058,7 +2175,10 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
               </button>
             </div>
             <div className="table-responsive" style={{ overflow: "visible" }}>
-              <table className="table table-bordered table-sm">
+              <table
+                className="table table-bordered table-sm"
+                style={{ fontSize: "1rem" }}
+              >
                 <thead className="table-light">
                   <tr>
                     <th>Code</th>
@@ -2126,7 +2246,7 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
                             {item.produit && (
                               <small className="text-muted d-block mt-1">
                                 Stock: {item.produit.qty || 0} | Prix:{" "}
-                                {item.unitPrice?.toFixed(2) || "0.00"} DH
+                                {item.unitPrice} DH
                               </small>
                             )}
                           </>
@@ -2141,7 +2261,7 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
                             handleItemChange(index, "quantity", e.target.value)
                           }
                           min="0"
-                          step="0.01"
+                          step="any"
                         />
                       </td>
                       <td>
@@ -2153,7 +2273,7 @@ const FactureDetailsModal = ({ isOpen, toggle, invoice, onUpdate }) => {
                             handleItemChange(index, "unitPrice", e.target.value)
                           }
                           min="0"
-                          step="0.01"
+                          step="any"
                         />
                       </td>
                       <td className="align-middle text-end">
